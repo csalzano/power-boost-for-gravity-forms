@@ -292,7 +292,7 @@ class GFPB_Form_Replacer {
 		$imported_forms = array();
 
 		// These addons, we know handle feeds themselves
-		$addons_that_export_feeds = array( 'gravityflow', 'gravityformsadvancedpostcreation' );
+		$addons_that_export_feeds = array( 'gravityflow', 'gravityformsadvancedpostcreation', 'gp-easy-passthrough', 'gp-google-sheets' );
 
 		// Allow theme or plugins to manipulate this array
 		$addons_that_export_feeds = apply_filters('gfpb_local_json_addons_that_export_feeds', $addons_that_export_feeds);
