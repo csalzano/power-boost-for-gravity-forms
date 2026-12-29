@@ -63,6 +63,9 @@ Have an idea for a new feature? Please visit the web page, and leave a comment.
 
 == Changelog ==
 
+= Unreleased =
+* [Fixed] Stops Local JSON from warning when Gravity Forms cannot load a form.
+
 = 3.2.7 =
 * [Fixed] Stops a form save from rewriting its Local JSON file when empty inputType values are the only change.
 

@@ -175,6 +175,10 @@ class GFPB_Local_JSON {
 	 * @return void
 	 */
 	public static function save_form_export( $form ) {
+		if ( ! is_array( $form ) || empty( $form['id'] ) ) {
+			return;
+		}
+
 		if ( ! class_exists( 'GFExport' ) ) {
 			return;
 		}
