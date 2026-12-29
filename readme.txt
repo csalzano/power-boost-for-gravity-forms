@@ -27,7 +27,6 @@ All features captured in screenshots below
 * Adds field IDs to the left of labels when viewing or editing an entry in the dashboard
 * Adds field IDs to the right of labels when editing forms
 * Adds a "Copy Shortcode" row action link to the forms list
-* Caches the database queries in the Gravity Forms dashboard widget
 
 = Web page =
 
@@ -59,13 +58,13 @@ Have an idea for a new feature? Please visit the web page, and leave a comment.
 6. Screenshot of the Import/Export page. Shows an additional tab, titled "Replace Forms."
 7. Screenshot of the form editor. Arrows point to field ID numbers near field labels.
 8. Screenshot of the form editor. An arrow points to an HTML field's content containing merge tags of fields from previous pages.
-9. Screenshot of the dashboard. The Gravity Forms widget says, "Cached with max age 360 minutes."
 
 == Changelog ==
 
 = Unreleased =
 * [Fixed] Stops Local JSON from warning when Gravity Forms cannot load a form.
 * [Fixed] Keeps Gravity Flow step IDs stable when replacing a form from JSON.
+* [Removed] Stops replacing the Gravity Forms dashboard widget. The widget is left to Gravity Forms, including its own enable setting.
 
 = 3.2.7 =
 * [Fixed] Stops a form save from rewriting its Local JSON file when empty inputType values are the only change.

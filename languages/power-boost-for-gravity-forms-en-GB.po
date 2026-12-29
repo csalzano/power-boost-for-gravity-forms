@@ -17,7 +17,6 @@ msgstr ""
 
 #. Plugin Name of the plugin
 #: gravityforms-power-boost.php includes/class-gfpb-form-replacer.php:187
-#: includes/class-gfpb-form-summary-cacher.php:119
 msgid "Power Boost for Gravity Forms"
 msgstr "Power Boost for Gravity Forms"
 
@@ -142,40 +141,6 @@ msgstr "Select Files"
 #: includes/class-gfpb-form-replacer.php:200
 msgid "Import"
 msgstr "Import"
-
-#: includes/class-gfpb-form-summary-cacher.php:56
-msgid "Gravity Forms"
-msgstr "Gravity Forms"
-
-#: includes/class-gfpb-form-summary-cacher.php:79
-msgid "Title"
-msgstr "Title"
-
-#: includes/class-gfpb-form-summary-cacher.php:81
-msgid "Unread"
-msgstr "Unread"
-
-#: includes/class-gfpb-form-summary-cacher.php:83
-msgid "Total"
-msgstr "Total"
-
-#. translators: 1. A timestamp like August 11, 2023 at 7:40 pm.
-#: includes/class-gfpb-form-summary-cacher.php:104
-msgid "Last Entry: %s"
-msgstr "Last Entry: %s"
-
-#: includes/class-gfpb-form-summary-cacher.php:107
-msgid "View All Entries"
-msgstr "View All Entries"
-
-#: includes/class-gfpb-form-summary-cacher.php:119
-msgid "View All Forms"
-msgstr "View All Forms"
-
-#. translators: 1. Anchor element opening tag. 2. Anchor element closing tag.
-#: includes/class-gfpb-form-summary-cacher.php:128
-msgid "You don't have any forms. Let's go %1$screate one %2$s!"
-msgstr "You don't have any forms. Let's go %1$screate one %2$s!"
 
 #: includes/class-gfpb-local-json-addon.php:142
 msgid "Available"

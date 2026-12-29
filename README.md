@@ -50,12 +50,6 @@ Enables merge tags in HTML fields. The merge tag must be on a page after the fie
 
 ![screenshot-8](assets/screenshot-8.png)
 
-### Caches the Dashboard Widget
-
-Replaces the Gravity Forms dashboard widget with a copy that caches the results of the three database queries. These queries can take a handful of seconds to run on sites with hundreds of forms and tens of thousands of entries.
-
-![screenshot-9](assets/screenshot-9.png)
-
 ## FILTER HOOKS
 
 ### Change the Local JSON Path
@@ -129,14 +123,6 @@ Allows a forms array containing a single form to be edited just before it is wri
 `gravityforms_local_json_minimize`
 
 Controls whether the form JSON is encoded with the `JSON_PRETTY_PRINT` flag. Defaults to `false`
-
-&nbsp;
-
-### Change Dashboard Widget Cache Time
-
-`gravityforms_dashboard_cache_duration`
-
-The number of seconds to cache the Gravity Forms dashboard widget database queries. Defaults to `6 * HOUR_IN_SECONDS`
 
 &nbsp;
 
