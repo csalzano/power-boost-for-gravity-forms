@@ -2,9 +2,9 @@
 Contributors: salzano
 Tags: gravityforms, gravity forms, resend, replace
 Requires at least: 4.0
-Tested up to: 7.1.3
+Tested up to: 7.2
 Requires PHP: 5.6
-Stable tag: 3.2.7
+Stable tag: 3.2.8
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
  
@@ -61,10 +61,12 @@ Have an idea for a new feature? Please visit the web page, and leave a comment.
 
 == Changelog ==
 
-= Unreleased =
+= 3.2.8 =
 * [Fixed] Stops Local JSON from warning when Gravity Forms cannot load a form.
+* [Fixed] Deletes Easy Passthrough and Google Sheets feeds before a form replace so their JSON copies do not duplicate.
 * [Fixed] Keeps Gravity Flow step IDs stable when replacing a form from JSON.
 * [Removed] Stops replacing the Gravity Forms dashboard widget. The widget is left to Gravity Forms, including its own enable setting.
+* [Changed] Changes tested up to version number to 7.2.
 
 = 3.2.7 =
 * [Fixed] Stops a form save from rewriting its Local JSON file when empty inputType values are the only change.
@@ -208,6 +210,9 @@ Have an idea for a new feature? Please visit the web page, and leave a comment.
 
 
 == Upgrade Notice ==
+
+= 3.2.8 =
+Keeps Gravity Flow step IDs stable when replacing a form. Stops replacing the Gravity Forms dashboard widget.
 
 = 3.2.7 =
 Bug fix. Stops a form save from rewriting its Local JSON file when empty inputType values are the only change.
