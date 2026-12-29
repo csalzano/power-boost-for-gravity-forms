@@ -179,7 +179,7 @@ class GFPB_Local_JSON {
 			return;
 		}
 
-		if ( ! class_exists( 'GFExport' ) ) {
+		if ( ! self::load_export_class() ) {
 			return;
 		}
 
@@ -211,6 +211,34 @@ class GFPB_Local_JSON {
 
 		// write the file.
 		file_put_contents( $save_path, $json );
+	}
+
+	/**
+	 * Loads Gravity Forms' export class when it is missing.
+	 *
+	 * Gravity Forms requires export.php only in wp-admin. WP-CLI and other
+	 * non-admin form updates still fire the Local JSON save hooks, but the
+	 * export write used to return without creating the .json file.
+	 *
+	 * @return bool Whether GFExport is available.
+	 */
+	private static function load_export_class() {
+		if ( class_exists( 'GFExport' ) ) {
+			return true;
+		}
+
+		if ( ! class_exists( 'GFCommon' ) ) {
+			return false;
+		}
+
+		$export_file = GFCommon::get_base_path() . '/export.php';
+		if ( ! file_exists( $export_file ) ) {
+			return false;
+		}
+
+		require_once $export_file;
+
+		return class_exists( 'GFExport' );
 	}
 
 	/**

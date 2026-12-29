@@ -63,6 +63,7 @@ Have an idea for a new feature? Please visit the web page, and leave a comment.
 
 = 3.2.8 =
 * [Fixed] Stops Local JSON from warning when Gravity Forms cannot load a form.
+* [Fixed] Writes Local JSON files when a form is updated from WP-CLI or another non-admin request.
 * [Fixed] Deletes Easy Passthrough and Google Sheets feeds before a form replace so their JSON copies do not duplicate.
 * [Fixed] Keeps Gravity Flow step IDs stable when replacing a form from JSON.
 * [Removed] Stops replacing the Gravity Forms dashboard widget. The widget is left to Gravity Forms, including its own enable setting.
@@ -212,7 +213,7 @@ Have an idea for a new feature? Please visit the web page, and leave a comment.
 == Upgrade Notice ==
 
 = 3.2.8 =
-Keeps Gravity Flow step IDs stable when replacing a form. Stops replacing the Gravity Forms dashboard widget.
+Writes Local JSON files after WP-CLI form updates. Keeps Gravity Flow step IDs stable when replacing a form. Stops replacing the Gravity Forms dashboard widget.
 
 = 3.2.7 =
 Bug fix. Stops a form save from rewriting its Local JSON file when empty inputType values are the only change.
