@@ -309,25 +309,9 @@ class GFPB_Form_Replacer {
 				continue;
 			}
 
-			// Delete specific feeds or they will be duplicated.
-			$feeds = GFAPI::get_feeds( null, $form['id'] );
-			if ( is_wp_error( $feeds ) ) {
-				$feeds = array();
-			}
-			foreach ( $feeds as $feed ) {
-				$should_delete = false;
-
-				// Is this feed already handled by another addon?
-				if ( isset( $feed['addon_slug'] ) && in_array( $feed['addon_slug'], $addons_that_export_feeds, true ) ) {
-					$should_delete = true;
-				}
-				
-				// Allow theme or plugins to prevent deletion of the feed
-				$should_delete = apply_filters( 'gfpb_local_json_should_delete_feed', $should_delete, $feed, $form );
-				if ( $should_delete ) {
-					$result = GFAPI::delete_feed( $feed['id'] );
-				}
-			}
+			// Feeds in this list are inserted again on gform_forms_post_import.
+			// Gravity Flow steps are updated in place so their IDs stay the same.
+			$form = self::reconcile_exported_feeds( $form, $addons_that_export_feeds );
 
 			// Clean up empty inputType properties before updating to prevent them
 			// from being added to the JSON export.
@@ -366,5 +350,387 @@ class GFPB_Form_Replacer {
 		}
 
 		return $updated_count;
+	}
+
+	/**
+	 * Deletes feeds that an add-on will insert again on gform_forms_post_import.
+	 *
+	 * Gravity Flow steps are the exception. Its importer always calls
+	 * GFAPI::add_feed(), and the new IDs replace the ones stored on entries as
+	 * workflow_step_status_{id}. Steps in the JSON are written onto the
+	 * existing rows when those IDs still belong to this form.
+	 *
+	 * @param array $form Form about to be saved.
+	 * @param array $addons_that_export_feeds Add-on slugs included in the export.
+	 * @return array
+	 */
+	public static function reconcile_exported_feeds( $form, $addons_that_export_feeds ) {
+		$preserve_gravityflow_ids = in_array( 'gravityflow', $addons_that_export_feeds, true );
+
+		$feeds = GFAPI::get_feeds( null, $form['id'] );
+		if ( is_wp_error( $feeds ) ) {
+			$feeds = array();
+		}
+
+		foreach ( $feeds as $feed ) {
+			if ( $preserve_gravityflow_ids && isset( $feed['addon_slug'] ) && 'gravityflow' === $feed['addon_slug'] ) {
+				continue;
+			}
+
+			$should_delete = false;
+
+			// Is this feed already handled by another addon?
+			if ( isset( $feed['addon_slug'] ) && in_array( $feed['addon_slug'], $addons_that_export_feeds, true ) ) {
+				$should_delete = true;
+			}
+
+			// Allow theme or plugins to prevent deletion of the feed.
+			$should_delete = apply_filters( 'gfpb_local_json_should_delete_feed', $should_delete, $feed, $form );
+			if ( $should_delete ) {
+				GFAPI::delete_feed( $feed['id'] );
+			}
+		}
+
+		if ( $preserve_gravityflow_ids ) {
+			$form = self::sync_gravityflow_steps( $form );
+		}
+
+		return $form;
+	}
+
+	/**
+	 * Updates Gravity Flow steps from the export without changing their feed IDs.
+	 *
+	 * The gravityflow key is removed afterwards so Gravity Flow's post-import
+	 * handler does not insert a second copy of each step.
+	 *
+	 * @param array $form Form about to be saved.
+	 * @return array
+	 */
+	private static function sync_gravityflow_steps( $form ) {
+		if ( empty( $form['id'] ) || ! isset( $form['feeds']['gravityflow'] ) || ! is_array( $form['feeds']['gravityflow'] ) ) {
+			return $form;
+		}
+
+		$form_id  = (int) $form['id'];
+		$incoming = $form['feeds']['gravityflow'];
+
+		$existing_rows = GFAPI::get_feeds( null, $form_id, 'gravityflow', null );
+		if ( is_wp_error( $existing_rows ) ) {
+			$existing_rows = array();
+		}
+
+		$existing_by_id = array();
+		$protected_ids  = array();
+		foreach ( $existing_rows as $row ) {
+			$row_id                    = (int) $row['id'];
+			$existing_by_id[ $row_id ] = $row;
+			$should_replace            = apply_filters( 'gfpb_local_json_should_delete_feed', true, $row, $form );
+			if ( ! $should_replace ) {
+				$protected_ids[ $row_id ] = true;
+			}
+		}
+
+		$id_map   = array();
+		$kept_ids = $protected_ids;
+		$position = 0;
+
+		foreach ( $incoming as $feed ) {
+			if ( ! is_array( $feed ) || ! isset( $feed['meta'] ) || ! is_array( $feed['meta'] ) ) {
+				continue;
+			}
+
+			$json_id   = isset( $feed['id'] ) ? (int) $feed['id'] : 0;
+			$is_active = ! isset( $feed['is_active'] ) || ! empty( $feed['is_active'] );
+
+			if ( $json_id && isset( $protected_ids[ $json_id ] ) ) {
+				$id_map[ $json_id ] = $json_id;
+				++$position;
+				continue;
+			}
+
+			if ( $json_id && isset( $existing_by_id[ $json_id ] ) ) {
+				self::update_gravityflow_feed( $json_id, $feed['meta'], $is_active, $position );
+				$id_map[ $json_id ]   = $json_id;
+				$kept_ids[ $json_id ] = true;
+				++$position;
+				continue;
+			}
+
+			$actual_id = self::insert_gravityflow_feed( $form_id, $json_id, $feed['meta'], $is_active, $position );
+			if ( $actual_id ) {
+				if ( $json_id ) {
+					$id_map[ $json_id ] = $actual_id;
+				}
+				$kept_ids[ $actual_id ] = true;
+			}
+			++$position;
+		}
+
+		foreach ( $existing_by_id as $row_id => $row ) {
+			if ( ! isset( $kept_ids[ $row_id ] ) ) {
+				GFAPI::delete_feed( $row_id );
+			}
+		}
+
+		self::remap_gravityflow_step_ids( $form_id, $id_map, $protected_ids );
+		self::update_gravityflow_step_order( $form_id, $incoming, $id_map, $protected_ids );
+
+		unset( $form['feeds']['gravityflow'] );
+		if ( empty( $form['feeds'] ) ) {
+			unset( $form['feeds'] );
+		}
+
+		return $form;
+	}
+
+	/**
+	 * Writes meta, active flag, and order onto an existing Gravity Flow step.
+	 *
+	 * @param int   $feed_id Feed ID to keep.
+	 * @param array $meta Step settings from the export.
+	 * @param bool  $is_active Whether the step is active.
+	 * @param int   $feed_order Position in the exported workflow.
+	 * @return void
+	 */
+	private static function update_gravityflow_feed( $feed_id, $meta, $is_active, $feed_order ) {
+		GFAPI::update_feed_property( $feed_id, 'meta', $meta );
+		GFAPI::update_feed_property( $feed_id, 'is_active', $is_active ? 1 : 0 );
+		GFAPI::update_feed_property( $feed_id, 'feed_order', $feed_order );
+	}
+
+	/**
+	 * Inserts a Gravity Flow step, reusing the exported feed ID when it is free.
+	 *
+	 * An ID that already belongs to another feed is left alone. The step is
+	 * then inserted with a new ID and callers remap references to it.
+	 *
+	 * @param int   $form_id Form ID.
+	 * @param int   $preferred_id Feed ID from the export, or 0.
+	 * @param array $meta Step settings.
+	 * @param bool  $is_active Whether the step is active.
+	 * @param int   $feed_order Position in the exported workflow.
+	 * @return int Feed ID that was stored, or 0 when the insert failed.
+	 */
+	private static function insert_gravityflow_feed( $form_id, $preferred_id, $meta, $is_active, $feed_order ) {
+		if ( $preferred_id && self::gravityflow_feed_id_is_free( $preferred_id ) && self::insert_gravityflow_feed_with_id( $form_id, $preferred_id, $meta, $is_active, $feed_order ) ) {
+			return $preferred_id;
+		}
+
+		$new_id = GFAPI::add_feed( $form_id, $meta, 'gravityflow' );
+		if ( is_wp_error( $new_id ) || empty( $new_id ) ) {
+			return 0;
+		}
+
+		$new_id = (int) $new_id;
+		GFAPI::update_feed_property( $new_id, 'is_active', $is_active ? 1 : 0 );
+		GFAPI::update_feed_property( $new_id, 'feed_order', $feed_order );
+
+		return $new_id;
+	}
+
+	/**
+	 * Checks whether a feed primary key is unused.
+	 *
+	 * @param int $feed_id Feed ID from the export.
+	 * @return bool
+	 */
+	private static function gravityflow_feed_id_is_free( $feed_id ) {
+		$feed = GFAPI::get_feed( $feed_id );
+		return is_wp_error( $feed );
+	}
+
+	/**
+	 * Inserts a feed row with a specific primary key.
+	 *
+	 * @param int   $form_id Form ID.
+	 * @param int   $feed_id Feed ID to store.
+	 * @param array $meta Step settings.
+	 * @param bool  $is_active Whether the step is active.
+	 * @param int   $feed_order Position in the exported workflow.
+	 * @return bool
+	 */
+	private static function insert_gravityflow_feed_with_id( $form_id, $feed_id, $meta, $is_active, $feed_order ) {
+		global $wpdb;
+
+		$meta  = GFAPI::encrypt_feed_meta( $meta, 'gravityflow' );
+		$table = GFFormsModel::get_addon_feed_table_name();
+		$saved = $wpdb->insert(
+			$table,
+			array(
+				'id'         => $feed_id,
+				'form_id'    => $form_id,
+				'is_active'  => $is_active ? 1 : 0,
+				'feed_order' => $feed_order,
+				'meta'       => json_encode( $meta ),
+				'addon_slug' => 'gravityflow',
+			),
+			array( '%d', '%d', '%d', '%d', '%s', '%s' )
+		);
+
+		if ( ! $saved ) {
+			return false;
+		}
+
+		/**
+		 * Fires after a feed is added.
+		 *
+		 * @param int    $feed_id Feed ID.
+		 * @param int    $form_id Form ID.
+		 * @param array  $meta Stored feed meta.
+		 * @param string $addon_slug Add-on slug.
+		 */
+		do_action( 'gform_post_add_feed', $feed_id, $form_id, $meta, 'gravityflow' );
+
+		return true;
+	}
+
+	/**
+	 * Rewrites step-to-step references when an exported step could not keep its ID.
+	 *
+	 * @param int   $form_id Form ID.
+	 * @param array $id_map Exported feed ID to stored feed ID.
+	 * @param array $protected_ids Feed IDs the should-delete filter told us to leave alone.
+	 * @return void
+	 */
+	private static function remap_gravityflow_step_ids( $form_id, $id_map, $protected_ids ) {
+		$changed = false;
+		foreach ( $id_map as $from => $to ) {
+			if ( (int) $from !== (int) $to ) {
+				$changed = true;
+				break;
+			}
+		}
+		if ( ! $changed ) {
+			return;
+		}
+
+		$feeds = GFAPI::get_feeds( null, $form_id, 'gravityflow', null );
+		if ( is_wp_error( $feeds ) ) {
+			return;
+		}
+
+		foreach ( $feeds as $feed ) {
+			$feed_id = (int) $feed['id'];
+			if ( isset( $protected_ids[ $feed_id ] ) || ! is_array( $feed['meta'] ) ) {
+				continue;
+			}
+
+			$remapped = self::remap_gravityflow_feed_meta( $feed['meta'], $id_map );
+			if ( $remapped['updated'] ) {
+				GFAPI::update_feed_property( $feed_id, 'meta', $remapped['meta'] );
+			}
+		}
+	}
+
+	/**
+	 * Rewrites destination and conditional-logic step IDs inside one step's meta.
+	 *
+	 * @param array $meta Step settings.
+	 * @param array $id_map Exported feed ID to stored feed ID.
+	 * @return array{meta: array, updated: bool}
+	 */
+	private static function remap_gravityflow_feed_meta( $meta, $id_map ) {
+		$updated = false;
+
+		foreach ( $meta as $key => $value ) {
+			if ( 0 !== strpos( (string) $key, 'destination_' ) ) {
+				continue;
+			}
+			$mapped = self::mapped_gravityflow_step_id( $value, $id_map );
+			if ( null !== $mapped ) {
+				$meta[ $key ] = $mapped;
+				$updated      = true;
+			}
+		}
+
+		if ( isset( $meta['revertValue'] ) ) {
+			$mapped = self::mapped_gravityflow_step_id( $meta['revertValue'], $id_map );
+			if ( null !== $mapped ) {
+				$meta['revertValue'] = $mapped;
+				$updated             = true;
+			}
+		}
+
+		$rules = array();
+		if ( isset( $meta['feed_condition_conditional_logic_object']['conditionalLogic']['rules'] ) && is_array( $meta['feed_condition_conditional_logic_object']['conditionalLogic']['rules'] ) ) {
+			$rules = $meta['feed_condition_conditional_logic_object']['conditionalLogic']['rules'];
+		}
+		foreach ( $rules as $index => $rule ) {
+			$field_id = isset( $rule['fieldId'] ) ? (string) $rule['fieldId'] : '';
+			if ( 0 !== strpos( $field_id, 'workflow_step_status_' ) ) {
+				continue;
+			}
+			$parts  = explode( '_', $field_id );
+			$mapped = isset( $parts[3] ) ? self::mapped_gravityflow_step_id( $parts[3], $id_map ) : null;
+			if ( null === $mapped ) {
+				continue;
+			}
+			$meta['feed_condition_conditional_logic_object']['conditionalLogic']['rules'][ $index ]['fieldId'] = 'workflow_step_status_' . $mapped;
+			$updated = true;
+		}
+
+		return array(
+			'meta'    => $meta,
+			'updated' => $updated,
+		);
+	}
+
+	/**
+	 * Maps a stored step ID when the export ID had to change.
+	 *
+	 * @param mixed $value Value that might be a step ID.
+	 * @param array $id_map Exported feed ID to stored feed ID.
+	 * @return int|null New step ID, or null when the value should stay as it is.
+	 */
+	private static function mapped_gravityflow_step_id( $value, $id_map ) {
+		if ( ! is_scalar( $value ) || ! is_numeric( $value ) ) {
+			return null;
+		}
+
+		$old_id = (int) $value;
+		if ( ! $old_id || ! isset( $id_map[ $old_id ] ) || (int) $id_map[ $old_id ] === $old_id ) {
+			return null;
+		}
+
+		return (int) $id_map[ $old_id ];
+	}
+
+	/**
+	 * Stores Gravity Flow's step order option from the export order.
+	 *
+	 * @param int   $form_id Form ID.
+	 * @param array $incoming Exported Gravity Flow feeds.
+	 * @param array $id_map Exported feed ID to stored feed ID.
+	 * @param array $protected_ids Feed IDs left untouched.
+	 * @return void
+	 */
+	private static function update_gravityflow_step_order( $form_id, $incoming, $id_map, $protected_ids ) {
+		$ordered = array();
+
+		foreach ( $incoming as $feed ) {
+			$json_id = ( is_array( $feed ) && isset( $feed['id'] ) ) ? (int) $feed['id'] : 0;
+			if ( ! $json_id || ! isset( $id_map[ $json_id ] ) ) {
+				continue;
+			}
+			$actual_id = (int) $id_map[ $json_id ];
+			if ( ! in_array( $actual_id, $ordered, true ) ) {
+				$ordered[] = $actual_id;
+			}
+		}
+
+		foreach ( array_keys( $protected_ids ) as $protected_id ) {
+			$protected_id = (int) $protected_id;
+			if ( ! in_array( $protected_id, $ordered, true ) ) {
+				$ordered[] = $protected_id;
+			}
+		}
+
+		$option = 'gravityflow_feed_order_' . $form_id;
+		if ( $ordered ) {
+			update_option( $option, $ordered );
+		} else {
+			delete_option( $option );
+		}
 	}
 }

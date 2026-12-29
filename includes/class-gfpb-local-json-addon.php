@@ -234,25 +234,9 @@ class GFPB_Local_JSON_Addon extends GFAddOn {
 				continue;
 			}
 
-			// Delete specific feeds or they will be duplicated.
-			$feeds = GFAPI::get_feeds( null, $form['id'] );
-			if ( is_wp_error( $feeds ) ) {
-				$feeds = array();
-			}
-			foreach ( $feeds as $feed ) {
-				$should_delete = false;
-				
-				// Is this feed already handled by another addon?
-				if ( isset( $feed['addon_slug'] ) && in_array( $feed['addon_slug'], $addons_that_export_feeds, true ) ) {
-					$should_delete = true;
-				}
-				
-				// Allow theme or plugins to prevent deletion of the feed
-				$should_delete = apply_filters( 'gfpb_local_json_should_delete_feed', $should_delete, $feed, $form );
-				if ( $should_delete ) {
-					$result = GFAPI::delete_feed( $feed['id'] );
-				}
-			}
+			// Feeds in this list are inserted again on gform_forms_post_import.
+			// Gravity Flow steps are updated in place so their IDs stay the same.
+			$form = GFPB_Form_Replacer::reconcile_exported_feeds( $form, $addons_that_export_feeds );
 
 			// Clean up empty inputType properties before updating to prevent them
 			// from being added to the JSON export.

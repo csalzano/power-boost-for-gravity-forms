@@ -65,6 +65,7 @@ Have an idea for a new feature? Please visit the web page, and leave a comment.
 
 = Unreleased =
 * [Fixed] Stops Local JSON from warning when Gravity Forms cannot load a form.
+* [Fixed] Keeps Gravity Flow step IDs stable when replacing a form from JSON.
 
 = 3.2.7 =
 * [Fixed] Stops a form save from rewriting its Local JSON file when empty inputType values are the only change.
